@@ -33,8 +33,11 @@ import {
   type PayloadId,
 } from "./quantumBudget";
 
-export const DEVNET_RPC_URL = "https://api.devnet.solana.com";
+const CUSTOM_DEVNET_RPC = process.env.NEXT_PUBLIC_SOLANA_DEVNET_RPC?.trim();
+
+export const DEVNET_RPC_URL = CUSTOM_DEVNET_RPC || "https://api.devnet.solana.com";
 export const DEVNET_RPC_URLS = [
+  ...(CUSTOM_DEVNET_RPC ? [CUSTOM_DEVNET_RPC] : []),
   "https://api.devnet.solana.com",
   "https://solana-devnet.g.alchemy.com/v2/demo",
 ] as const;
@@ -47,7 +50,7 @@ const KEY_STORAGE_NAME = "solana-v1-quantum-packer:devnet-test-key";
 const MIN_BALANCE_LAMPORTS = 1000000;
 const LAMPORTS_PER_SOL_NUM = 1000000000;
 // v1 işlemlerde bu iki limit varsayılan olarak 0'dır, açıkça verilmezse işlem reddedilir.
-const COMPUTE_UNIT_LIMIT = 200000;
+const COMPUTE_UNIT_LIMIT = 1400000;
 const LOADED_ACCOUNTS_DATA_LIMIT = 262144; // 256 KiB
 const CONFIRM_TRIES = 30; // 30 x 1 sn
 
@@ -80,15 +83,52 @@ export type ProofFailure = {
 export type ProofResult = ProofSuccess | ProofFailure;
 
 function createRpcClient(url: string) {
-  return createSolanaRpc(devnet(url));
+  const targetUrl =
+    typeof window !== "undefined"
+      ? new URL("/api/devnet-rpc", window.location.origin).toString()
+      : url;
+  return createSolanaRpc(devnet(targetUrl));
 }
 
-function getRpc() {
-  return createRpcClient(DEVNET_RPC_URL);
+async function runWithRpc<T>(
+  fn: (rpc: ReturnType<typeof createRpcClient>) => Promise<T>
+): Promise<T> {
+  if (typeof window !== "undefined") {
+    return fn(createRpcClient(DEVNET_RPC_URL));
+  }
+  let lastError: unknown;
+  for (const rpcUrl of DEVNET_RPC_URLS) {
+    try {
+      return await fn(createRpcClient(rpcUrl));
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  throw lastError;
 }
 
 function errorText(e: unknown): string {
-  if (e instanceof Error) return e.message;
+  if (e instanceof Error) {
+    const parts: string[] = [e.message];
+    const anyErr = e as Error & {
+      cause?: unknown;
+      context?: { logs?: unknown; [k: string]: unknown };
+    };
+    if (anyErr.cause) {
+      parts.push("cause: " + errorText(anyErr.cause));
+    }
+    if (anyErr.context) {
+      if (Array.isArray(anyErr.context.logs) && anyErr.context.logs.length > 0) {
+        parts.push("logs: " + anyErr.context.logs.join(" | "));
+      } else {
+        const ctx = JSON.stringify(anyErr.context, (_k, v) =>
+          typeof v === "bigint" ? v.toString() : v
+        );
+        if (ctx && ctx !== "{}") parts.push("context: " + ctx);
+      }
+    }
+    return parts.join(" — ");
+  }
   return String(e);
 }
 
@@ -124,46 +164,56 @@ export async function getTestSigner() {
 }
 
 export async function getDevnetBalance(addressText: string): Promise<bigint> {
+  const res = await fetch(
+    `/api/devnet-balance?address=${encodeURIComponent(addressText)}`,
+    { cache: "no-store" }
+  );
+  const data = (await res.json()) as { lamports?: string; error?: string };
+  if (!res.ok || !data.lamports) {
+    throw new Error(data.error || "Balance fetch failed");
+  }
+  return BigInt(data.lamports);
+}
+
+// Devnet faucet'i sık sık sınır koyar veya RPC üzerinden kapatır. Hata olursa FAUCET_URL'e yönlendir.
+export async function requestDevnetAirdrop(addressText: string): Promise<string> {
   let lastError: unknown;
+
   for (const rpcUrl of DEVNET_RPC_URLS) {
     try {
-      const { value } = await createRpcClient(rpcUrl)
-        .getBalance(address(addressText))
+      const rpc = createRpcClient(rpcUrl);
+      const sig = await rpc
+        .requestAirdrop(address(addressText), lamports(BigInt(LAMPORTS_PER_SOL_NUM)))
         .send();
-      return value;
+
+      for (let i = 0; i < 15; i++) {
+        try {
+          const { value } = await rpc.getSignatureStatuses([sig]).send();
+          const status = value[0];
+          if (
+            status &&
+            !status.err &&
+            (status.confirmationStatus === "confirmed" ||
+              status.confirmationStatus === "finalized")
+          ) {
+            break;
+          }
+        } catch {
+          // geçici durum sorgu hatası beklemeye devam eder
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+
+      return sig;
     } catch (e) {
       lastError = e;
     }
   }
-  throw lastError;
-}
 
-// Devnet faucet'i sık sık sınır koyar. Hata olursa FAUCET_URL'e yönlendir.
-export async function requestDevnetAirdrop(addressText: string): Promise<string> {
-  const rpc = getRpc();
-  const sig = await rpc
-    .requestAirdrop(address(addressText), lamports(BigInt(LAMPORTS_PER_SOL_NUM)))
-    .send();
-
-  for (let i = 0; i < 15; i++) {
-    try {
-      const { value } = await rpc.getSignatureStatuses([sig]).send();
-      const status = value[0];
-      if (
-        status &&
-        !status.err &&
-        (status.confirmationStatus === "confirmed" ||
-          status.confirmationStatus === "finalized")
-      ) {
-        break;
-      }
-    } catch {
-      // geçici durum sorgu hatası beklemeye devam eder
-    }
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-  }
-
-  return sig;
+  const raw = errorText(lastError);
+  throw new Error(
+    `RPC airdrop kullanılamıyor (${raw}). Lütfen ${FAUCET_URL} üzerinden Devnet SOL isteyin.`
+  );
 }
 
 // Memo programına giden, istenen uzunlukta (ASCII 'Q') veri yüklü talimat.
@@ -340,8 +390,9 @@ export async function sendBudgetProof(input: ProofInput): Promise<ProofResult> {
     }
 
     // 3) HEDEF BAYTA GÖRE MEMO UZUNLUĞUNU BUL
-    const rpc = getRpc();
-    const { value: latestBlockhash } = await rpc.getLatestBlockhash().send();
+    const { value: latestBlockhash } = await runWithRpc((rpc) =>
+      rpc.getLatestBlockhash().send()
+    );
 
     const target = budget.totalBytes;
     let memoLength = 0;
@@ -383,10 +434,14 @@ export async function sendBudgetProof(input: ProofInput): Promise<ProofResult> {
     const signature = getSignatureFromTransaction(signed);
     const wire = getBase64EncodedWireTransaction(signed);
 
-    await rpc.sendTransaction(wire, { encoding: "base64", preflightCommitment: "confirmed" }).send();
+    await runWithRpc((rpc) =>
+      rpc.sendTransaction(wire, { encoding: "base64", preflightCommitment: "confirmed" }).send()
+    );
 
     for (let i = 0; i < CONFIRM_TRIES; i++) {
-      const { value } = await rpc.getSignatureStatuses([signature]).send();
+      const { value } = await runWithRpc((rpc) =>
+        rpc.getSignatureStatuses([signature]).send()
+      );
       const status = value[0];
       if (status) {
         if (status.err) {
