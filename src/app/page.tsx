@@ -517,54 +517,155 @@ function GradientDefs() {
 }
 
 function AtomArt() {
-  const orbit = "M40,75 a240,44 0 1,0 480,0 a240,44 0 1,0 -480,0";
+  const cx = 320;
+  const cy = 75;
+  const orbitPath = (rx: number, ry: number) =>
+    `M${cx - rx},${cy} a${rx},${ry} 0 1,0 ${rx * 2},0 a${rx},${ry} 0 1,0 ${-rx * 2},0`;
+
+  const orbits = [
+    { angle: 0, rx: 160, ry: 30 },
+    { angle: 60, rx: 80, ry: 28 },
+    { angle: -60, rx: 80, ry: 28 },
+  ];
+
+  const dust: [number, number, number, string][] = [
+    [96, 40, 1.6, "#c4a5ff"], [150, 112, 1.2, "#ffffff"], [210, 30, 1.8, "#7dd3fc"],
+    [262, 128, 1.2, "#c4a5ff"], [372, 18, 1.4, "#ffffff"], [420, 126, 1.8, "#7dd3fc"],
+    [478, 44, 1.2, "#c4a5ff"], [534, 104, 1.6, "#ffffff"], [588, 34, 1.4, "#7dd3fc"],
+    [48, 96, 1.2, "#ffffff"], [610, 92, 1.2, "#c4a5ff"], [330, 140, 1.2, "#ffffff"],
+  ];
 
   return (
     <div className="atom-art" aria-hidden="true">
-      <svg viewBox="0 0 560 150" width="100%" height="100%">
-        {[0, 38, -38].map((angle, index) => (
-          <g key={angle} transform={`rotate(${angle} 280 75)`}>
-            <path d={orbit} fill="none" stroke="url(#orbitgrad)" strokeWidth="1.6" opacity="0.9" />
-            <circle r="4.5" fill="#ffffff" className="electron">
-              <animateMotion
-                dur={`${7 + index * 2}s`}
-                repeatCount="indefinite"
-                path={orbit}
-                begin={`${-index * 2}s`}
-              />
-            </circle>
-          </g>
+      <svg viewBox="0 0 640 150" width="100%" height="100%">
+        <defs>
+          <linearGradient id="at-orbit" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#c4a5ff" />
+            <stop offset="50%" stopColor="#7c6cff" />
+            <stop offset="100%" stopColor="#38bdf8" />
+          </linearGradient>
+          <linearGradient id="at-streak" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#8b5cf6" stopOpacity="0" />
+            <stop offset="30%" stopColor="#8b5cf6" stopOpacity="0.9" />
+            <stop offset="70%" stopColor="#38bdf8" stopOpacity="0.9" />
+            <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+
+        {/* uzun, ince ışık yayları */}
+        <ellipse cx={cx} cy={cy} rx="300" ry="44" fill="none" stroke="url(#at-streak)" strokeWidth="0.9" opacity="0.55" transform={`rotate(-7 ${cx} ${cy})`} />
+        <ellipse cx={cx} cy={cy} rx="270" ry="30" fill="none" stroke="url(#at-streak)" strokeWidth="0.8" opacity="0.4" transform={`rotate(7 ${cx} ${cy})`} />
+
+        {orbits.map((o, index) => {
+          const path = orbitPath(o.rx, o.ry);
+          return (
+            <g key={index} transform={`rotate(${o.angle} ${cx} ${cy})`}>
+              <path d={path} fill="none" stroke="#8b5cf6" strokeWidth="7" opacity="0.13" />
+              <path d={path} fill="none" stroke="url(#at-orbit)" strokeWidth="1.6" opacity="0.95" />
+              <circle cx={cx - o.rx} cy={cy} r="3.6" fill="#ffffff" className="atom-node" />
+              <circle cx={cx + o.rx} cy={cy} r="2.6" fill="#7dd3fc" className="atom-node" />
+              <circle cx={cx} cy={cy - o.ry} r="2.2" fill="#c4a5ff" className="atom-node" />
+              <circle cx={cx} cy={cy + o.ry} r="2.2" fill="#c4a5ff" className="atom-node" />
+              <circle r="4.4" fill="#ffffff" className="electron">
+                <animateMotion
+                  dur={`${7 + index * 2.5}s`}
+                  repeatCount="indefinite"
+                  path={path}
+                  begin={`${-index * 2.3}s`}
+                />
+              </circle>
+            </g>
+          );
+        })}
+
+        {dust.map(([x, y, r, color], index) => (
+          <circle key={index} cx={x} cy={y} r={r} fill={color} className="atom-dust" style={{ animationDelay: `${-index * 0.5}s` }} />
         ))}
       </svg>
 
+      <div className="atom-halo" />
       <div className="atom-core">
-        <Mark size={46} />
+        <Mark size={44} />
       </div>
     </div>
   );
 }
 
+/* Sol kart: holografik cam küp + neon platform + yörünge halkaları */
 function PlatformArt() {
+  const ring = "M18,102 a122,26 0 1,0 244,0 a122,26 0 1,0 -244,0";
+
   return (
-    <svg viewBox="0 0 260 210" className="platform-svg" aria-hidden="true">
-      <polygon points="105,120 155,120 205,20 55,20" fill="url(#beamgrad)" className="beam" />
-      <ellipse cx="130" cy="176" rx="104" ry="26" fill="#8b5cf6" opacity="0.16" className="platform-glow" />
-      <path d="M130 134 L214 162 L130 190 L46 162 Z" fill="url(#slabgrad)" />
-      <path d="M46 162 L130 190 L130 202 L46 174 Z" fill="#241a63" />
-      <path d="M214 162 L130 190 L130 202 L214 174 Z" fill="#2f2182" />
-      <path d="M130 118 L192 140 L130 162 L68 140 Z" fill="#4b36b8" stroke="#a78bfa" strokeWidth="1.2" />
-      <path d="M130 118 L192 140 L130 162 L68 140 Z" fill="none" stroke="#2de2a6" strokeWidth="0.8" opacity="0.6" />
+    <svg viewBox="0 0 280 250" className="platform-svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="pf-cage" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#b79bff" stopOpacity="0.4" />
+          <stop offset="100%" stopColor="#6d4cff" stopOpacity="0.07" />
+        </linearGradient>
+        <linearGradient id="pf-top" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#2f2390" />
+          <stop offset="100%" stopColor="#150f45" />
+        </linearGradient>
+        <linearGradient id="pf-edge" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#38bdf8" />
+          <stop offset="55%" stopColor="#9945ff" />
+          <stop offset="100%" stopColor="#14f195" />
+        </linearGradient>
+        <radialGradient id="pf-glow" cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0%" stopColor="#8b5cf6" stopOpacity="0.55" />
+          <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+
+      <ellipse cx="140" cy="212" rx="128" ry="32" fill="url(#pf-glow)" className="platform-glow" />
+      <polygon points="108,172 172,172 218,36 62,36" fill="url(#beamgrad)" className="beam" />
+
+      {/* platform */}
+      <path d="M44 198 L140 230 L140 244 L44 212 Z" fill="#1a1250" />
+      <path d="M236 198 L140 230 L140 244 L236 212 Z" fill="#241a68" />
+      <path d="M140 166 L236 198 L140 230 L44 198 Z" fill="url(#pf-top)" stroke="url(#pf-edge)" strokeWidth="1.8" />
+      <path d="M140 178 L206 200 L140 222 L74 200 Z" fill="none" stroke="#38bdf8" strokeWidth="1" opacity="0.55" />
+      <path d="M190 226 L214 218" stroke="#38bdf8" strokeWidth="3" strokeLinecap="round" opacity="0.9" />
+      <path d="M170 232 L182 228" stroke="#14f195" strokeWidth="3" strokeLinecap="round" opacity="0.9" />
+
+      {/* holografik küp kafesi */}
+      <g className="platform-cage">
+        <polygon points="140,26 208,64 208,138 140,176 72,138 72,64" fill="url(#pf-cage)" stroke="#c4a5ff" strokeWidth="1.4" />
+        <path d="M140 102 L72 64 M140 102 L208 64 M140 102 L140 176" stroke="#c4a5ff" strokeWidth="1" opacity="0.55" />
+        <polygon
+          points="140,26 208,64 208,138 140,176 72,138 72,64"
+          fill="none"
+          stroke="#38bdf8"
+          strokeWidth="0.8"
+          opacity="0.5"
+          transform="translate(140 102) scale(0.72) translate(-140 -102)"
+        />
+      </g>
+
+      {/* yörünge halkaları */}
+      {[-16, 16].map((angle, index) => (
+        <g key={angle} transform={`rotate(${angle} 140 102)`} className="platform-orbit">
+          <path d={ring} fill="none" stroke="url(#orbitgrad)" strokeWidth="1.2" opacity="0.9" />
+          <circle r="3" fill="#ffffff" className="electron">
+            <animateMotion dur={`${6 + index * 2.5}s`} repeatCount="indefinite" path={ring} begin={`${-index * 2.2}s`} />
+          </circle>
+        </g>
+      ))}
+
+      {/* logo */}
       <g className="platform-mark">
-        <circle cx="130" cy="78" r="38" fill="#8b5cf6" opacity="0.18" />
-        <g transform="translate(106 54) scale(2)">
+        <circle cx="140" cy="102" r="40" fill="#8b5cf6" opacity="0.16" />
+        <circle cx="140" cy="102" r="30" fill="#8b5cf6" opacity="0.22" />
+        <g transform="translate(114 76) scale(2.17)">
           <Mark size={24} />
         </g>
       </g>
+
       <g className="sparkles" fill="#cbb8ff">
-        <path d="M34 60 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3Z" className="spark s1" />
-        <path d="M224 84 l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2Z" className="spark s2" />
-        <path d="M200 34 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2Z" className="spark s3" />
-        <path d="M60 110 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2Z" className="spark s4" />
+        <path d="M30 70 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3Z" className="spark s1" />
+        <path d="M248 96 l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2Z" className="spark s2" />
+        <path d="M222 30 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2Z" className="spark s3" />
+        <path d="M52 140 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2Z" className="spark s4" />
       </g>
     </svg>
   );
